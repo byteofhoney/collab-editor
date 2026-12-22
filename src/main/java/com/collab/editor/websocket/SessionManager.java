@@ -21,6 +21,9 @@ public class SessionManager {
 
     private static final Logger log = LoggerFactory.getLogger(SessionManager.class);
 
+    public static final String CLIENT_ID = "clientId";
+    public static final String DOC_ID = "docId";
+
     private final ObjectMapper objectMapper;
     private final Map<String, Set<WebSocketSession>> sessionsByDoc = new ConcurrentHashMap<>();
 

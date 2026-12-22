@@ -23,4 +23,11 @@ public record ServerMessage(String type, String clientId, String docId, String t
         return new ServerMessage("error", null, null, null, null, null, null,
                 null, null, message);
     }
+
+    public static ServerMessage op(String kind, Integer position, String text,
+                                   Integer length, int revision, String clientId) {
+        return new ServerMessage("op", clientId, null, text, kind, position, length,
+                revision, null, null);
+    }
 }
+

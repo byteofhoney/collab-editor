@@ -1,8 +1,10 @@
 package com.collab.editor.websocket;
 
+import com.collab.editor.model.TextDocument;
 import com.collab.editor.operation.EditOperation;
 import com.collab.editor.operation.InvalidOperationException;
 import com.collab.editor.operation.OperationFactory;
+import com.collab.editor.service.DocumentFacade;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -16,27 +18,27 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class EditorWebSocketHandler extends TextWebSocketHandler {
 
-    private static final String CLIENT_ID = "clientId";
-    private static final String DOC_ID = "docId";
-
     private final ObjectMapper objectMapper;
     private final SessionManager sessionManager;
     private final OperationFactory operationFactory;
+    private final DocumentFacade documentFacade;
     private final String strategy;
 
     public EditorWebSocketHandler(ObjectMapper objectMapper,
                                   SessionManager sessionManager,
                                   OperationFactory operationFactory,
-                                  @Value("${editor.conflict-strategy:ot}") String strategy) {
+                                  DocumentFacade documentFacade,
+                                  @Value("${editor.conflict-strategy:lww}") String strategy) {
         this.objectMapper = objectMapper;
         this.sessionManager = sessionManager;
         this.operationFactory = operationFactory;
+        this.documentFacade = documentFacade;
         this.strategy = strategy;
     }
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        session.getAttributes().put(CLIENT_ID, UUID.randomUUID().toString());
+        session.getAttributes().put(SessionManager.CLIENT_ID, UUID.randomUUID().toString());
     }
 
     @Override
@@ -68,18 +70,26 @@ public class EditorWebSocketHandler extends TextWebSocketHandler {
         }
         sessionManager.remove(session);
         sessionManager.add(message.docId(), session);
-        session.getAttributes().put(DOC_ID, message.docId());
+        session.getAttributes().put(SessionManager.DOC_ID, message.docId());
 
-        // load the real document through DocumentFacade.join(docId).
-        String clientId = (String) session.getAttributes().get(CLIENT_ID);
-        sessionManager.send(session, ServerMessage.init(message.docId(), clientId, "", 0, strategy));
+        TextDocument document = documentFacade.join(message.docId());
+        String clientId = (String) session.getAttributes().get(SessionManager.CLIENT_ID);
+        sessionManager.send(session, ServerMessage.init(document.getId(), clientId,
+                document.getContent(), document.getRevision(), strategy));
     }
 
     private void handleOp(WebSocketSession session, ClientMessage message) {
-        String clientId = (String) session.getAttributes().get(CLIENT_ID);
+        String clientId = (String) session.getAttributes().get(SessionManager.CLIENT_ID);
         try {
             EditOperation operation = operationFactory.create(message, clientId);
-            // pass the operation to DocumentFacade.applyEdit and send the ack.
+            Object joinedDoc = session.getAttributes().get(SessionManager.DOC_ID);
+            if (!operation.docId().equals(joinedDoc)) {
+                sessionManager.send(session,
+                        ServerMessage.error("Join the document before editing"));
+                return;
+            }
+            int revision = documentFacade.applyEdit(operation);
+            sessionManager.send(session, ServerMessage.ack(revision));
         } catch (InvalidOperationException e) {
             sessionManager.send(session, ServerMessage.error(e.getMessage()));
         }

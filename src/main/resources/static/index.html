@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collab Editor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="deck">
+  <section class="screen hero" id="home" aria-label="Welcome">
+    <header class="nav">
+      <img class="logo" src="img/logo.png" alt="Collab Editor">
+      <div class="tabs"><button type="button" data-go="1">Workspace</button><span>Features</span><span>Rooms</span><span>Analytics</span><span>Pricing</span></div>
+      <div class="actions"><span class="badge mirror" data-state="Connecting">Connecting</span><button type="button" class="primary" id="invite">+ Invite</button></div>
+    </header>
+    <div class="intro">
+      <div class="copy">
+        <h2>Write<br>together,<br><em>live.</em></h2>
+        <p>The ultra-fast, real-time collaborative workspace.<br> Open a link and watch edits arrive instantly.</p>
+        <div class="cta">
+          <button type="button" class="primary big" data-go="1">Enter workspace →</button>
+          <span class="chip" id="sync">Connecting…</span>
+        </div>
+        <small>or swipe left</small>
+      </div>
+      <div class="art"><img src="img/hero.jpg" alt="Three penguins working together around a glowing desk"></div>
+    </div>
+    <footer><span id="socket">⚡ Connecting via WebSocket</span><span class="right"><span>Revision History</span><span>Document Tree</span></span></footer>
+  </section>
+
+  <div class="screen app" id="workspace">
+  <header>
+    <img class="logo" src="img/logo.png" alt="Collab Editor">
+    <div class="actions">
+      <button type="button" class="ghost" data-go="0">← Home</button>
+      <span id="status" class="badge" role="status">Connecting</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="work">
+      <h1>Write together, live.</h1>
+      <p class="lead">Open this page in a second tab and watch your edits arrive.</p>
+      <p id="error" role="alert" hidden></p>
+      <div class="sheet">
+        <dl>
+          <div><dt>Document</dt><dd id="docId"></dd></div>
+          <div><dt>Strategy</dt><dd id="strategy">—</dd></div>
+          <div><dt>Revision</dt><dd id="revision">—</dd></div>
+          <div><dt>Characters</dt><dd id="count">0</dd></div>
+        </dl>
+        <textarea id="editor" aria-label="Document text" placeholder="Start typing…" disabled></textarea>
+      </div>
+    </section>
+    <div class="stage" id="stage" aria-hidden="true"></div>
+  </main>
+  </div>
+  </div>
+
+  <script src="ot.js"></script>
+  <script src="editor.js"></script>
+  <script src="deck.js"></script>
+  <!-- Decoration only: the editor works even if these three files are removed. -->
+  <script src="vendor/gsap.min.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="stage.js"></script>
+</body>
+</html>

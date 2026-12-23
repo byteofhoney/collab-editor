@@ -25,6 +25,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import static org.mockito.Mockito.times;
+import com.collab.editor.conflict.OperationalTransformStrategy;
+import com.collab.editor.operation.DeleteOperation;
+import java.util.List;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentFacadeTest {
@@ -105,5 +109,42 @@ class DocumentFacadeTest {
 
         verify(documents, never()).save(any());
         verifyNoInteractions(publisher);
+    }
+    @Test
+    void otAdjustsAnEditMadeOnAnOldRevision() {
+        // "abc" at revision 0, then A inserted X at 1 -> "aXbc", revision 1.
+        when(documents.findById("main")).thenReturn(Optional.of(document("aXbc", 1)));
+        when(editLog.findByDocIdAndRevisionGreaterThanOrderByRevisionAsc("main", 0))
+                .thenReturn(List.of(new EditLogEntry(null, "main", 1, "c1", "insert",
+                        1, "X", 0, Instant.now())));
+        DocumentFacade otFacade = new DocumentFacade(
+                documents, editLog, new OperationalTransformStrategy(), publisher);
+
+        int revision = otFacade.applyEdit(new InsertOperation("main", "c2", 0, 2, "Y"));
+
+        assertEquals(2, revision);
+        ArgumentCaptor<TextDocument> saved = ArgumentCaptor.forClass(TextDocument.class);
+        verify(documents).save(saved.capture());
+        assertEquals("aXbYc", saved.getValue().getContent());
+    }
+
+    @Test
+    void aSplitDeleteIsSavedAndPublishedAsTwoEdits() {
+        // "abcdef", then A inserted XY at 3 -> "abcXYdef", revision 1.
+        when(documents.findById("main")).thenReturn(Optional.of(document("abcXYdef", 1)));
+        when(editLog.findByDocIdAndRevisionGreaterThanOrderByRevisionAsc("main", 0))
+                .thenReturn(List.of(new EditLogEntry(null, "main", 1, "c1", "insert",
+                        3, "XY", 0, Instant.now())));
+        DocumentFacade otFacade = new DocumentFacade(
+                documents, editLog, new OperationalTransformStrategy(), publisher);
+
+        int revision = otFacade.applyEdit(new DeleteOperation("main", "c2", 0, 1, 4));
+
+        assertEquals(3, revision);
+        ArgumentCaptor<TextDocument> saved = ArgumentCaptor.forClass(TextDocument.class);
+        verify(documents).save(saved.capture());
+        assertEquals("aXYf", saved.getValue().getContent());
+        verify(editLog, times(2)).save(any(EditLogEntry.class));
+        verify(publisher, times(2)).publishEvent(any(DocumentEditedEvent.class));
     }
 }

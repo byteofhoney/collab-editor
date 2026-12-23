@@ -7,7 +7,7 @@ import java.util.List;
 public class LastWriteWinsStrategy implements ConflictResolutionStrategy {
 
     @Override
-    public EditOperation resolve(EditOperation incoming, List<EditOperation> applied) {
-        return incoming;
+    public List<EditOperation> resolve(EditOperation incoming, List<EditOperation> applied) {
+        return List.of(incoming);
     }
 }

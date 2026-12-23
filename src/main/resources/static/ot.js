@@ -59,7 +59,67 @@
     return { later: rest.later, earlier: first.earlier.concat(rest.earlier) };
   }
 
-  const api = { transform, transformOne, clean };
+    // The browser side of one document. It never touches the DOM: editor.js asks it
+    // what to send and what to apply.
+    //   strategy 'ot':  one edit is sent at a time; later edits wait in a buffer until the ack.
+    //   strategy 'lww': edits are sent at once and remote edits are applied unchanged.
+  class OtClient {
+    constructor() { this.reset(0, 'lww'); }
+
+    // Call this when `init` arrives.
+    reset(revision, strategy) {
+      this.revision = revision;     // latest revision from the server
+      this.strategy = strategy;
+      this.awaitingAck = false;     // an edit is on its way to the server
+      this.inflight = [];           // that edit, adjusted for remote edits that arrived since
+      this.buffer = [];             // edits made after it, in order
+    }
+
+    // The user made an edit. Returns the edit to send now (with baseRevision), or null to wait.
+    local(op) {
+      const edit = clean(op);
+      if (this.strategy !== 'ot') return Object.assign({ baseRevision: this.revision }, edit);
+      if (this.awaitingAck) { this.buffer.push(edit); return null; }
+      this.awaitingAck = true;
+      this.inflight = [edit];
+      return Object.assign({ baseRevision: this.revision }, edit);
+    }
+
+    // The server confirmed our edit. Returns the next buffered edit to send, or null.
+    ack(revision) {
+      this.revision = revision;
+      if (this.strategy !== 'ot') return null;
+      this.awaitingAck = false;
+      this.inflight = [];
+      if (!this.buffer.length) return null;
+      const next = this.buffer.shift();
+      this.awaitingAck = true;
+      this.inflight = [next];
+      return Object.assign({ baseRevision: revision }, next);
+    }
+
+    // Another user's edit arrived (a message of type "op"). Returns the list of edits to apply
+    // to the text box, in order. It can be empty or contain two edits.
+    remote(op) {
+      this.revision = op.revision;
+      let ops = [clean(op)];
+      if (this.strategy !== 'ot') return ops;
+      if (this.awaitingAck) {
+        const result = transform(this.inflight, ops);
+        this.inflight = result.later;
+        ops = result.earlier;
+      }
+      if (this.buffer.length) {
+        const result = transform(this.buffer, ops);
+        this.buffer = result.later;
+        ops = result.earlier;
+      }
+      return ops;
+    }
+  }
+
+  const api = { transform, transformOne, clean, OtClient };
+
   if (typeof module !== 'undefined') module.exports = api;
   else window.Ot = api;
 })();

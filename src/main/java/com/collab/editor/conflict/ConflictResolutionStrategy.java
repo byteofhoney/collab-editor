@@ -8,8 +8,9 @@ public interface ConflictResolutionStrategy {
 
     /**
      * @param incoming the edit that just arrived
-     * @param applied  edits the server applied after the revision the sender had seen
-     * @return the edit to apply to the current text
+     * @param applied  edits the server applied after the revision the sender had seen, oldest first
+     * @return the edits to apply to the current text, in order. Can be empty (the edit became
+     *         pointless) or contain several edits (a delete that had to be split).
      */
-    EditOperation resolve(EditOperation incoming, List<EditOperation> applied);
+    List<EditOperation> resolve(EditOperation incoming, List<EditOperation> applied);
 }

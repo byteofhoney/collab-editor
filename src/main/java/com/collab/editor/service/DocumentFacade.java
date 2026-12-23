@@ -10,6 +10,7 @@ import com.collab.editor.operation.InsertOperation;
 import com.collab.editor.repository.DocumentRepository;
 import com.collab.editor.repository.EditLogRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,7 +49,7 @@ public class DocumentFacade {
         return created;
     }
 
-    /** Applies one edit and returns the new revision. */
+    /** Applies one edit and returns the document's revision afterwards. */
     public synchronized int applyEdit(EditOperation incoming) {
         TextDocument document = documents.findById(incoming.docId())
                 .orElseGet(() -> TextDocument.empty(incoming.docId()));
@@ -60,19 +61,31 @@ public class DocumentFacade {
                 .map(DocumentFacade::toOperation)
                 .toList();
 
-        EditOperation resolved = strategy.resolve(incoming, applied);
-        String newText = resolved.apply(document.getContent());
+        List<EditOperation> resolved = strategy.resolve(incoming, applied);
+        if (resolved.isEmpty()) {
+            return document.getRevision(); // the edit changed nothing
+        }
 
-        int newRevision = document.getRevision() + 1;
-        document.setContent(newText);
-        document.setRevision(newRevision);
+        // Work on a copy first, so nothing is saved if one of the edits is invalid.
+        String text = document.getContent();
+        int revision = document.getRevision();
+        List<EditLogEntry> entries = new ArrayList<>();
+        List<DocumentEditedEvent> events = new ArrayList<>();
+        for (EditOperation operation : resolved) {
+            text = operation.apply(text);
+            revision++;
+            entries.add(toEntry(operation, revision));
+            events.add(new DocumentEditedEvent(
+                    incoming.docId(), operation, revision, incoming.clientId()));
+        }
+
+        document.setContent(text);
+        document.setRevision(revision);
         document.setUpdatedAt(Instant.now());
         documents.save(document);
-        editLog.save(toEntry(resolved, newRevision));
-
-        publisher.publishEvent(new DocumentEditedEvent(
-                incoming.docId(), resolved, newRevision, incoming.clientId()));
-        return newRevision;
+        entries.forEach(editLog::save);
+        events.forEach(publisher::publishEvent);
+        return revision;
     }
 
     private static EditOperation toOperation(EditLogEntry entry) {

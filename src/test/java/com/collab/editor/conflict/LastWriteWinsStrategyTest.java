@@ -1,7 +1,6 @@
 package com.collab.editor.conflict;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 
 import com.collab.editor.operation.EditOperation;
 import com.collab.editor.operation.InsertOperation;
@@ -15,7 +14,7 @@ class LastWriteWinsStrategyTest {
     @Test
     void returnsTheIncomingEditUnchanged() {
         EditOperation incoming = new InsertOperation("d", "b", 0, 2, "Y");
-        assertSame(incoming, strategy.resolve(incoming, List.of()));
+        assertEquals(List.of(incoming), strategy.resolve(incoming, List.of()));
     }
 
     @Test
@@ -24,8 +23,8 @@ class LastWriteWinsStrategyTest {
         EditOperation b = new InsertOperation("d", "b", 0, 2, "Y");
 
         String afterA = a.apply("abc");
-        String result = strategy.resolve(b, List.of(a)).apply(afterA);
+        List<EditOperation> resolved = strategy.resolve(b, List.of(a));
 
-        assertEquals("aXYbc", result); // B meant "abYc", so LWW is wrong here
+        assertEquals("aXYbc", resolved.get(0).apply(afterA)); // B meant "abYc", so LWW is wrong here
     }
 }

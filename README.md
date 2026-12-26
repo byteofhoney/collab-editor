@@ -49,6 +49,35 @@ The tests reproduce them reliably.
 .\mvnw.cmd test
 node --test src/test/js/ot.test.js src/test/js/ot-client.test.js src/test/js/editor.test.js
 ```
+## Join from other devices (same Wi-Fi)
+
+1. On the server computer, run `ipconfig` and note the **IPv4 Address**, for example `192.168.1.5`.
+2. Start MongoDB and the app.
+3. If Windows asks about the firewall for Java, allow **Private networks**.
+4. On the other devices, open `http://192.168.1.5:8080` (use your own address).
+
+## Reliable conflict demo
+
+Two people typing by hand rarely collide on one computer, so this script makes two clients edit at the same moment.
+Open `http://localhost:8080`, press F12, open the Console and paste it:
+
+```javascript
+const doc = "demo" + Date.now();
+const url = "ws://localhost:8080/ws/editor";
+const a = new WebSocket(url), b = new WebSocket(url);
+a.onmessage = e => console.log("A got", e.data);
+b.onmessage = e => console.log("B got", e.data);
+const send = (ws, m) => ws.send(JSON.stringify(m));
+setTimeout(() => { send(a, {type:"join", docId:doc}); send(b, {type:"join", docId:doc}); }, 500);
+setTimeout(() => send(a, {type:"op", docId:doc, kind:"insert", position:0, text:"abc", baseRevision:0}), 1000);
+setTimeout(() => {
+  send(a, {type:"op", docId:doc, kind:"insert", position:1, text:"X", baseRevision:1});
+  send(b, {type:"op", docId:doc, kind:"insert", position:2, text:"Y", baseRevision:1});
+}, 1500);
+setTimeout(() => { const c = new WebSocket(url); c.onmessage = e => console.log("C sees", e.data); c.onopen = () => send(c, {type:"join", docId:doc}); }, 2500);
+```
+
+The last line shows the saved text: `aXYbc` with `lww`, `aXbYc` with `ot`.
 
 ## Notes
 

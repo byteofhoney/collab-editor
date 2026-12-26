@@ -1,6 +1,6 @@
 # Collab Editor
 
-A plain text editor that several people can edit at the same time from their browsers. It runs on one computer and everyone on the same Wi-Fi opens its address. Built for our Software Design and Architecture course.
+A real time collaborative plain text editor built with Java 17, Spring Boot and MongoDB. Several people open the same document in a browser and see each other's edits live. Conflicts are handled by swappable strategies: Last-Write-Wins and Operational Transformation. Built for our Software Design and Architecture course.
 
 ![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F?logo=springboot&logoColor=white)

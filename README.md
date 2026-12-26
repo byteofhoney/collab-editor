@@ -79,6 +79,24 @@ setTimeout(() => { const c = new WebSocket(url); c.onmessage = e => console.log(
 
 The last line shows the saved text: `aXYbc` with `lww`, `aXbYc` with `ot`.
 
+## Architecture
+
+Three layers: communication (`EditorWebSocketHandler`, `SessionManager`), service (`DocumentFacade`, strategies, operations) and data (MongoDB repositories).
+It is event-driven: every saved edit is published as an event and broadcast to the other editors.
+
+| Pattern | Where |
+| --- | --- |
+| Strategy | `ConflictResolutionStrategy`, `LastWriteWinsStrategy`, `OperationalTransformStrategy` |
+| Command | `EditOperation`, `InsertOperation`, `DeleteOperation` |
+| Factory | `OperationFactory` |
+| Observer | `DocumentEditedEvent`, `BroadcastListener` |
+| Singleton | `SessionManager` (one Spring bean) |
+| Repository | `DocumentRepository`, `EditLogRepository` |
+| Facade | `DocumentFacade` |
+
+Diagrams are in `docs/diagrams/`. The message format is in `docs/protocol.md`.
+
+
 ## Notes
 
 - A remote edit clears the browser's undo history (known limitation).

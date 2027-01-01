@@ -13,7 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /** Needs MongoDB running on localhost:27017. */
-@SpringBootTest(properties = "spring.mongodb.uri=mongodb://localhost:27017/collab_editor_test")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "spring.mongodb.uri=mongodb://localhost:27017/collab_editor_test")
 class RepositoryTest {
 
     @Autowired

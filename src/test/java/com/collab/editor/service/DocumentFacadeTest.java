@@ -2,6 +2,7 @@ package com.collab.editor.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,8 @@ import static org.mockito.Mockito.times;
 import com.collab.editor.conflict.OperationalTransformStrategy;
 import com.collab.editor.operation.DeleteOperation;
 import java.util.List;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentFacadeTest {
@@ -146,5 +149,46 @@ class DocumentFacadeTest {
         assertEquals("aXYf", saved.getValue().getContent());
         verify(editLog, times(2)).save(any(EditLogEntry.class));
         verify(publisher, times(2)).publishEvent(any(DocumentEditedEvent.class));
+    }
+    @Test
+    void ackIsSentWhileTheLockIsHeld() {
+        when(documents.findById("main")).thenReturn(Optional.of(document("abc", 0)));
+        boolean[] heldLock = new boolean[1];
+        int[] acked = new int[1];
+
+        facade.applyEdit(new InsertOperation("main", "c1", 0, 1, "X"), revision -> {
+            heldLock[0] = Thread.holdsLock(facade);
+            acked[0] = revision;
+        });
+
+        assertTrue(heldLock[0]);
+        assertEquals(1, acked[0]);
+    }
+
+    @Test
+    void joinCallbackRunsWhileTheLockIsHeld() {
+        when(documents.findById("main")).thenReturn(Optional.of(document("abc", 4)));
+        boolean[] heldLock = new boolean[1];
+
+        facade.join("main", doc -> heldLock[0] = Thread.holdsLock(facade));
+
+        assertTrue(heldLock[0]);
+    }
+
+    @Test
+    void ackIsStillSentWhenAnEditBecomesEmpty() {
+        // "abcdef": A deleted "abc" (revision 1). B's delete of "b" (base 0) becomes empty.
+        when(documents.findById("main")).thenReturn(Optional.of(document("def", 1)));
+        when(editLog.findByDocIdAndRevisionGreaterThanOrderByRevisionAsc("main", 0))
+                .thenReturn(List.of(new EditLogEntry(null, "main", 1, "c1", "delete",
+                        0, null, 3, Instant.now())));
+        DocumentFacade otFacade = new DocumentFacade(
+                documents, editLog, new OperationalTransformStrategy(), publisher);
+        int[] acked = new int[1];
+
+        otFacade.applyEdit(new DeleteOperation("main", "c2", 0, 1, 1), revision -> acked[0] = revision);
+
+        assertEquals(1, acked[0]);
+        verify(documents, never()).save(any());
     }
 }

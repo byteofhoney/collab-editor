@@ -2,13 +2,22 @@ package com.collab.editor.websocket;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.collab.editor.model.TextDocument;
 import com.collab.editor.operation.OperationFactory;
+import com.collab.editor.service.DocumentFacade;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,11 +28,6 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.json.JsonMapper;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
-import com.collab.editor.model.TextDocument;
-import com.collab.editor.service.DocumentFacade;
-import java.util.List;
 
 @ExtendWith(MockitoExtension.class)
 class EditorWebSocketHandlerTest {
@@ -40,10 +44,28 @@ class EditorWebSocketHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new EditorWebSocketHandler(mapper, sessionManager, new OperationFactory(), facade, "lww");
+        handler = new EditorWebSocketHandler(mapper, sessionManager,
+                new OperationFactory(), facade, "lww");
         Map<String, Object> attributes = new HashMap<>();
         when(session.getAttributes()).thenReturn(attributes);
         handler.afterConnectionEstablished(session);
+    }
+
+    /** The real facade calls the callback while it holds its lock. The mock just calls it. */
+    private void facadeJoinsWith(TextDocument document) {
+        doAnswer(invocation -> {
+            Consumer<TextDocument> onJoined = invocation.getArgument(1);
+            onJoined.accept(document);
+            return null;
+        }).when(facade).join(eq(document.getId()), any());
+    }
+
+    private void facadeAppliesWithRevision(int revision) {
+        when(facade.applyEdit(any(), any())).thenAnswer(invocation -> {
+            IntConsumer onApplied = invocation.getArgument(1);
+            onApplied.accept(revision);
+            return revision;
+        });
     }
 
     private String sentPayload() throws Exception {
@@ -54,7 +76,7 @@ class EditorWebSocketHandlerTest {
 
     @Test
     void joinIsAnsweredWithInit() throws Exception {
-        when(facade.join("main")).thenReturn(TextDocument.empty("main"));
+        facadeJoinsWith(TextDocument.empty("main"));
 
         handler.handleTextMessage(session,
                 new TextMessage("{\"type\":\"join\",\"docId\":\"main\"}"));
@@ -88,19 +110,20 @@ class EditorWebSocketHandlerTest {
     }
 
     @Test
-    void closingRemovesTheSession() throws Exception {
-        when(facade.join("main")).thenReturn(TextDocument.empty("main"));
-
+    void closingRemovesTheSession() {
+        facadeJoinsWith(TextDocument.empty("main"));
         handler.handleTextMessage(session,
                 new TextMessage("{\"type\":\"join\",\"docId\":\"main\"}"));
+
         handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+
         assertTrue(sessionManager.sessionsFor("main").isEmpty());
     }
 
     @Test
     void opAfterJoinIsAcknowledged() throws Exception {
-        when(facade.join("main")).thenReturn(TextDocument.empty("main"));
-        when(facade.applyEdit(any())).thenReturn(1);
+        facadeJoinsWith(TextDocument.empty("main"));
+        facadeAppliesWithRevision(1);
 
         handler.handleTextMessage(session,
                 new TextMessage("{\"type\":\"join\",\"docId\":\"main\"}"));

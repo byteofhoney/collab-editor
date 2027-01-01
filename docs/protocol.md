@@ -20,6 +20,8 @@ Reply to `join`. The browser replaces its text box content with `text`.
 { "type": "init", "docId": "main", "clientId": "c1", "text": "abc", "revision": 0, "strategy": "ot" }
 ```
 
+`init` is always the first message the browser receives after `join`. No `op` arrives before it.
+
 ### op (browser to server)
 One edit. `baseRevision` is the latest revision the browser has seen
 (from `init`, `ack` or a remote `op`).
@@ -35,6 +37,7 @@ Sent to the browser that sent the edit. `revision` is the revision after the edi
 ```json
 { "type": "ack", "revision": 1 }
 ```
+After the server applies an edit, it sends `ack` to the sender before it sends that sender any edit made later. The browser relies on this to know which remote edits came before its own.
 
 ### op (server to other browsers)
 The edit as applied by the server (already transformed when the strategy is `ot`).

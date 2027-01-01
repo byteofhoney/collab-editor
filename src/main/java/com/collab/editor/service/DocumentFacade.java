@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -49,8 +51,25 @@ public class DocumentFacade {
         return created;
     }
 
+    /**
+     * Joins and runs onJoined while the lock is held. No edit can be applied between
+     * reading the document and onJoined finishing, so a new browser gets the document
+     * first and every later edit after it.
+     */
+    public synchronized void join(String docId, Consumer<TextDocument> onJoined) {
+        onJoined.accept(join(docId));
+    }
+
     /** Applies one edit and returns the document's revision afterwards. */
     public synchronized int applyEdit(EditOperation incoming) {
+        return applyEdit(incoming, revision -> { });
+    }
+
+    /**
+     * Applies one edit. onApplied receives the new revision while the lock is still held,
+     * so the sender's ack always goes out before any edit that was applied after its own.
+     */
+    public synchronized int applyEdit(EditOperation incoming, IntConsumer onApplied) {
         TextDocument document = documents.findById(incoming.docId())
                 .orElseGet(() -> TextDocument.empty(incoming.docId()));
 
@@ -63,7 +82,9 @@ public class DocumentFacade {
 
         List<EditOperation> resolved = strategy.resolve(incoming, applied);
         if (resolved.isEmpty()) {
-            return document.getRevision(); // the edit changed nothing
+            int unchanged = document.getRevision(); // the edit changed nothing
+            onApplied.accept(unchanged);
+            return unchanged;
         }
 
         // Work on a copy first, so nothing is saved if one of the edits is invalid.
@@ -85,6 +106,7 @@ public class DocumentFacade {
         documents.save(document);
         entries.forEach(editLog::save);
         events.forEach(publisher::publishEvent);
+        onApplied.accept(revision);
         return revision;
     }
 

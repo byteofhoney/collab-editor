@@ -1,6 +1,5 @@
 package com.collab.editor.websocket;
 
-import com.collab.editor.model.TextDocument;
 import com.collab.editor.operation.EditOperation;
 import com.collab.editor.operation.InvalidOperationException;
 import com.collab.editor.operation.OperationFactory;
@@ -68,14 +67,18 @@ public class EditorWebSocketHandler extends TextWebSocketHandler {
             sessionManager.send(session, ServerMessage.error("Missing docId"));
             return;
         }
-        sessionManager.remove(session);
-        sessionManager.add(message.docId(), session);
-        session.getAttributes().put(SessionManager.DOC_ID, message.docId());
-
-        TextDocument document = documentFacade.join(message.docId());
+        String docId = message.docId();
         String clientId = (String) session.getAttributes().get(SessionManager.CLIENT_ID);
-        sessionManager.send(session, ServerMessage.init(document.getId(), clientId,
-                document.getContent(), document.getRevision(), strategy));
+
+        // The facade runs this while it holds its lock. No edit can be applied between
+        // reading the document and sending init, so no edit is lost or arrives before init.
+        documentFacade.join(docId, document -> {
+            sessionManager.remove(session);
+            sessionManager.add(docId, session);
+            session.getAttributes().put(SessionManager.DOC_ID, docId);
+            sessionManager.send(session, ServerMessage.init(document.getId(), clientId,
+                    document.getContent(), document.getRevision(), strategy));
+        });
     }
 
     private void handleOp(WebSocketSession session, ClientMessage message) {
@@ -88,8 +91,9 @@ public class EditorWebSocketHandler extends TextWebSocketHandler {
                         ServerMessage.error("Join the document before editing"));
                 return;
             }
-            int revision = documentFacade.applyEdit(operation);
-            sessionManager.send(session, ServerMessage.ack(revision));
+            // The ack is sent inside the facade's lock, before any later edit can reach this browser.
+            documentFacade.applyEdit(operation,
+                    revision -> sessionManager.send(session, ServerMessage.ack(revision)));
         } catch (InvalidOperationException e) {
             sessionManager.send(session, ServerMessage.error(e.getMessage()));
         }
